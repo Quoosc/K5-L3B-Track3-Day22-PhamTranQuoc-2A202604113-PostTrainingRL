@@ -57,13 +57,13 @@ Trên 30 bước có sinh mới (`rollout_reused=false`) của mỗi profile, tr
 
 `results/dev.json` → `coverage` có 2.400 dòng trên 160 ID. Các tỷ lệ pass@1 dùng 640 mẫu thường mỗi checkpoint, pass@4 và greedy accuracy dùng 160 ID, format và truncation dùng 800 completion mỗi checkpoint gồm cả greedy. Mỗi họ dev có 40 ID, tức 160 mẫu thường mỗi checkpoint.
 
-| Tiêu chí trong `ACCEPTANCE.yaml` | Ngưỡng | Lý do khóa trước held-out |
-|---|---:|---|
-| `min_delta_pass_at_1` | ≥ +5 điểm phần trăm | `checkpoints.*.pass_at_1` lần lượt là 51,09375%, 98,75% và 100% cho base, GRPO và DAPO. Mức tăng dev là +47,65625 và +48,90625 điểm phần trăm. Chọn mức cải thiện tối thiểu có ý nghĩa thực tế khi thay model, tương đương thêm 32 mẫu đúng trên quy mô 640 mẫu của dev, với dư địa cho chênh lệch khi đổi họ. |
-| `min_ci_lower_pass_at_1` | > 0 điểm phần trăm | `comparisons.{grpo,dapo}_minus_base.pass_at_1.lo` đạt +43,125 và +44,6875 điểm phần trăm. Cận dưới dương yêu cầu bằng chứng theo cặp rằng mức tăng trên họ đang kiểm khác 0, ngoài điều kiện độ lớn ở hàng trên. |
-| `min_delta_pass_at_4` | ≥ 0 điểm phần trăm | `checkpoints.*.pass_at_4` là 78,125% ở base, 100% ở cả hai ứng viên. Dev cho thấy lợi ích ở chế độ thử bốn lần. Yêu cầu giữ ít nhất mức bao phủ của base để tránh đánh đổi thành công đa lượt lấy pass@1. |
-| `min_format_rate` | ≥ 99% | `checkpoints.*.format_rate` là 798/800 (99,75%) ở base và 800/800 (100%) ở hai ứng viên. Mức 99% tương đương cho phép tối đa 8 ca sai format trên 800 completion dev, so với 2 ca của base, để vẫn ưu tiên khả năng đọc tự động. |
-| `max_family_drop_pass_at_1` | ≤ 2,5 điểm phần trăm | `checkpoints.*.by_family.*.pass_at_1` cho thấy cải thiện ở cả bốn họ của hai ứng viên, với mức tăng nhỏ nhất +20 điểm phần trăm ở GRPO trên `shortfall`. Giới hạn 2,5 điểm phần trăm tương đương 4 lượt đúng trong 160 mẫu của một họ dev và ngăn tăng trung bình bù cho suy giảm lớn ở một họ. |
+| Trường trong `ACCEPTANCE.yaml` | Giá trị khóa và điều kiện đạt | Bằng chứng từ `results/dev.json` và lý do chọn |
+|---|---|---|
+| `min_delta_pass_at_1` | `0.05`. Tăng ít nhất 5 điểm phần trăm so với base. | `checkpoints.*.pass_at_1` cho base 327/640 = 51,09375%, GRPO 632/640 = 98,75% và DAPO 640/640 = 100%. Mức tăng dev lần lượt là +47,65625 và +48,90625 điểm phần trăm. Ngưỡng 5 điểm tương đương thêm 32 lượt đúng trên quy mô 640 mẫu dev. Đây là mức cải thiện tối thiểu để đổi model, có dư địa khi kiểm trên họ mới. |
+| `min_ci_lower_pass_at_1` | `0.0`. Cận dưới CI 95% của Δ pass@1 phải lớn hơn 0 điểm phần trăm. | `comparisons.{grpo,dapo}_minus_base.pass_at_1.lo` trên 160 cặp ID dev lần lượt là +43,125 và +44,6875 điểm phần trăm. Điều kiện này yêu cầu cả khoảng ước lượng ghép cặp nằm về phía cải thiện, bên cạnh mức tăng tối thiểu của ước lượng điểm. |
+| `min_delta_pass_at_4` | `0.0`. Δ pass@4 phải ít nhất bằng 0 điểm phần trăm. | `checkpoints.*.pass_at_4` cho base 125/160 = 78,125% và cả hai ứng viên 160/160 = 100%. Đặt ngưỡng 0 để giữ ít nhất số bài giải được khi cho phép bốn lần thử. |
+| `min_format_rate` | `0.99`. Ít nhất 99% completion của ứng viên phải đúng định dạng. | `checkpoints.*.format_rate` cho base 798/800 và hai ứng viên 800/800. Mức sàn 99% cho phép tối đa 8/800 ca sai định dạng ở quy mô dev, giữ khả năng đọc tự động ở mức gần với base. |
+| `max_family_drop_pass_at_1` | `0.025`. Từng họ được giảm tối đa 2,5 điểm phần trăm so với base. | `checkpoints.*.by_family.*.pass_at_1` cho thấy cả hai ứng viên đều tăng ở mọi họ dev. Mức tăng nhỏ nhất là +20 điểm phần trăm, từ 127/160 lên 159/160 ở GRPO trên `shortfall`. Giới hạn tương đương 4/160 lượt đúng trong một họ dev, để mức tăng ở họ khác không che mất suy giảm đáng kể ở họ này. |
 
 ### Kết quả held-out
 
@@ -85,11 +85,30 @@ Nguồn là `results/metrics.json` → `checkpoints.{base,grpo,dapo}` với các
 
 Đơn vị là điểm phần trăm. Nguồn `results/metrics.json` → `comparisons.*.{pass_at_1,pass_at_4}.{delta,lo,hi}`. Bootstrap có 2.000 lượt lấy lại theo cặp ID với seed 2209 tại khóa `bootstrap`, mỗi lượt gồm 100 ID mỗi họ, 200 ID tổng cộng.
 
-**Quyết định `ACCEPT_DAPO`.** `results/metrics.json` → `decision`. Với GRPO và DAPO, Δ pass@1 đều ≥ 5, cận dưới CI đều > 0, Δ pass@4 đều ≥ 0 và format rate đều ≥ 99%. Trong `checkpoints.*.by_family.*.pass_at_1`, trên 400 mẫu thường mỗi họ, GRPO tăng +56,0 và +28,0 điểm phần trăm, DAPO tăng +59,25 và +28,75 điểm phần trăm, lần lượt cho `two_channels` và `two_sites`. Mức giảm của mỗi họ là 0, trong giới hạn 2,5 điểm phần trăm. Cả hai ứng viên qua cả năm ngưỡng, và script chọn DAPO vì Δ pass@1 cao hơn.
+### Áp dụng năm ngưỡng trên held-out
 
-Một lỗi ở checkpoint được nhận nằm tại `results/own/heldout.jsonl`, ID `two_channels-0018`, họ `two_channels`, DAPO mẫu thường `sample_idx=0`. Phép đúng là tổng nhập 148 trừ tổng xuất 151 bằng −3. Model viết `151 - 148 = 3` và `Đáp số: 3`. Dòng cuối đúng định dạng, completion chưa bị cắt, nhưng model đảo thứ tự phép trừ nên C1 cho 0.
+| Điều kiện đã khóa | GRPO so với base | DAPO so với base | Kết quả |
+|---|---:|---:|---|
+| Δ pass@1 ≥ +5 điểm phần trăm | +42,0 điểm phần trăm | +44,0 điểm phần trăm | Cả hai đạt |
+| Cận dưới CI 95% của Δ pass@1 > 0 | +38,0 điểm phần trăm | +40,0 điểm phần trăm | Cả hai đạt |
+| Δ pass@4 ≥ 0 điểm phần trăm | +13,5 điểm phần trăm | +14,0 điểm phần trăm | Cả hai đạt |
+| Format rate ≥ 99% | 99,9% (999/1.000) | 100% (1.000/1.000) | Cả hai đạt |
+| Pass@1 mỗi họ giảm tối đa 2,5 điểm phần trăm | Δ `two_channels` +56,0 và Δ `two_sites` +28,0 điểm phần trăm | Δ `two_channels` +59,25 và Δ `two_sites` +28,75 điểm phần trăm | Cả hai đạt, cả hai họ đều tăng |
 
-Bootstrap lấy lại ID trong từng họ và giữ cặp hai checkpoint, nên CI chỉ lượng hóa biến động theo bài với checkpoint, seed và họ đã quan sát. Thiết kế hiện tại không ước lượng biến động giữa nhiều lần train hoặc độ bất định khi đổi họ. GRPO và DAPO cùng khác split, clip trên, loss, mask, phạt độ dài và lấy mẫu online, nên kết quả chỉ so sánh hai cấu hình trọn gói. Ablation chỉ đổi lấy mẫu online trên train GRPO và kiểm trên dev có thể cô lập thành phần đó.
+Ba dòng đầu lấy từ `results/metrics.json` → `comparisons.{grpo,dapo}_minus_base`, với 200 cặp ID, 4 mẫu thường mỗi ID. Format rate lấy từ `checkpoints.{grpo,dapo}.format_rate`, trên 1.000 completion mỗi checkpoint. Chênh lệch theo họ lấy từ `checkpoints.*.by_family.*.pass_at_1`, trên 400 mẫu thường từ 100 ID mỗi họ và mỗi checkpoint.
+
+**Quyết định `ACCEPT_DAPO`.** Hàm `decision_for` trong `rlvr/evaluation.py` đưa các ứng viên qua đủ năm điều kiện vào danh sách đủ chuẩn. Nếu danh sách rỗng, hàm trả `KEEP_BASE`. Khi có ứng viên đủ chuẩn, hàm chọn Δ pass@1 lớn nhất so với cùng base. DAPO được chọn vì +44,0 lớn hơn +42,0 điểm phần trăm của GRPO, theo bảng trên và khóa `decision` trong `results/metrics.json`.
+
+### DAPO so trực tiếp với GRPO
+
+- **Pass@1** tăng **2,0 điểm phần trăm**, tương ứng DAPO có thêm 16 lượt đúng ròng trên 800 mẫu thường mỗi checkpoint (783 so với 767). CI 95% **[0,5; 3,5] điểm phần trăm** nằm hoàn toàn phía trên 0, nên các cặp bài held-out cung cấp bằng chứng về cải thiện ở chế độ một lần thử. Nguồn `results/metrics.json` → `comparisons.dapo_minus_grpo.pass_at_1` và `checkpoints.{dapo,grpo}.pass_at_1`.
+- **Pass@4** tăng **0,5 điểm phần trăm**, tương ứng thêm một ID ròng có ít nhất một lời giải đúng trong bốn lần thử (199/200 so với 198/200). CI 95% **[0; 1,5] điểm phần trăm** chạm 0. Cả hai đã giải được gần hết bài với bốn lượt, và khoảng ghép cặp vẫn phù hợp với mức tăng bằng 0. Nguồn `results/metrics.json` → `comparisons.dapo_minus_grpo.pass_at_4` và `checkpoints.{dapo,grpo}.pass_at_4`.
+
+Ở `results/own/heldout.jsonl`, dòng có `id=two_channels-0018`, `family=two_channels`, `checkpoint=dapo` và `sample_idx=0` ghi `answer="-3"` và `truncated=false`. Model tính đúng hai tổng `89 + 59 = 148` và `94 + 57 = 151`, rồi viết `151 - 148 = 3` và `Đáp số: 3`. Đề yêu cầu lấy tổng nhập trừ tổng xuất, tức `148 - 151 = -3`. Dòng cuối hợp lệ về cú pháp nhưng giá trị 3 khác đáp án −3 nên `verify_final_line` cho 0 ở mẫu này.
+
+S2 ở mục 6 bật riêng Dynamic Sampling trên cấu hình GRPO. Trên 160 cặp ID dev với 640 mẫu thường mỗi checkpoint, pass@1 tăng từ 632/640 lên 635/640, tức **+0,46875 điểm phần trăm**, với CI 95% **[−0,625; 1,5625]** chứa 0. Nguồn `results/{own,abl_online}/dev.jsonl`, tái tính tại `s2.dev.online_minus_grpo_pass_at_1` bằng `submission/stretch/bonus_evidence.py`. Kết quả này để ngỏ cả khả năng tăng lẫn giảm nhẹ khi chỉ bật Dynamic Sampling trong điều kiện S2.
+
+Kết luận chọn DAPO áp dụng cho dữ liệu tồn kho tiếng Việt trong run này, với 200 ID thuộc `two_channels` và `two_sites` (100 ID mỗi họ, `results/metrics.json` → `coverage` và `checkpoints.*.by_family`), seed train 22 (`results/own/manifest.json` → `train.{grpo,dapo}.seed`), và model revision cùng decode đã nêu ở mục 1. CI phản ánh biến động theo ID trong hai họ với các checkpoint đã train. Muốn biết độ ổn định khi đổi họ hoặc seed train cần các lần chạy bổ sung. So sánh held-out đánh giá hai profile hoàn chỉnh với nhiều thay đổi đồng thời gồm tập train, cận clip trên, cách gộp loss, mask cắt, phạt độ dài và Dynamic Sampling. Phép thử S2 trên dev là bằng chứng riêng về thay đổi một thành phần và chưa đủ để quy mức tăng held-out cho Dynamic Sampling.
 
 ## 5 · Verifier chấm nhầm
 

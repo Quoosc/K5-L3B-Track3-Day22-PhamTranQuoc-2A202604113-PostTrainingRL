@@ -85,7 +85,7 @@ def aggregate_loss(per_token: list[list[float]], mask: list[list[int]], loss_typ
                 or any(type(flag) is not int or flag not in (0, 1) for flag in flags)):
             raise ValueError("Invalid token loss or mask row")
         kept.append([value for value, flag in zip(losses, flags, strict=True) if flag])
+    # statistics.mean divides the exact sum before converting to a float.
     if loss_type == "grpo":
-        return math.fsum(mean(row) if row else 0.0 for row in kept) / len(kept) if kept else 0.0
-    count = sum(map(len, kept))
-    return math.fsum(value for row in kept for value in row) / count if count else 0.0
+        return float(mean(mean(row) if row else 0.0 for row in kept)) if kept else 0.0
+    return float(mean(value for row in kept for value in row)) if any(kept) else 0.0

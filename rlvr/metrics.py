@@ -57,12 +57,11 @@ def paired_bootstrap(a: dict[str, float], b: dict[str, float], families: dict[st
 
     strata = [grouped[family] for family in sorted(grouped)]
     rng = random.Random(seed)
-    n = len(a)
     draws = sorted(
-        math.fsum(deltas[rng.randrange(len(deltas))] for deltas in strata for _ in deltas) / n
+        float(mean(deltas[rng.randrange(len(deltas))] for deltas in strata for _ in deltas))
         for _ in range(iters)
     )
-    estimate = math.fsum(delta for deltas in strata for delta in deltas) / n
+    estimate = float(mean(delta for deltas in strata for delta in deltas))
     return estimate, draws[math.ceil(0.025 * iters) - 1], draws[math.ceil(0.975 * iters) - 1]
 
 

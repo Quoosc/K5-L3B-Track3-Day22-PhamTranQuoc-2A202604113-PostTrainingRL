@@ -1,6 +1,6 @@
 # Phản tư Day 22
 
-Bản thảo của phiên làm việc để Phạm Trấn Quốc rà soát và diễn giải bằng lập luận của mình.
+Phạm Trấn Quốc · 2A202604113 · K5-L3B · bài cá nhân.
 
 ## 1 · Xác suất nhóm zero-std và gradient
 
@@ -16,13 +16,13 @@ Pass@1 phản ánh tỷ lệ mẫu đúng điển hình. Với bốn mẫu thư�
 
 ## 4 · CI và cỡ mẫu
 
-Trong `results/metrics.json` → `comparisons.dapo_minus_grpo`, Δ pass@1 là +2,0 điểm phần trăm với CI 95% [0,5; 3,5], không chứa 0. Δ pass@4 là +0,5 điểm phần trăm với CI [0,0; 1,5], có chứa 0. Các cặp dùng 200 ID held-out (100 ID mỗi họ), 2.000 lượt bootstrap phân tầng, seed 2209.
+Tôi đọc `results/metrics.json` → `comparisons.dapo_minus_grpo` theo hai cách sử dụng model. Với một lần thử, mức tăng +2,0 điểm phần trăm của pass@1 có CI 95% [0,5; 3,5], nằm hoàn toàn phía trên 0. Với bốn lần thử, mức tăng +0,5 điểm phần trăm của pass@4 có CI [0; 1,5], vẫn phù hợp với mức tăng bằng 0. Vì vậy tôi có căn cứ rõ hơn cho lợi ích ở chế độ một lần thử trên tập này. Cả hai CI dùng 200 cặp ID held-out, 100 ID mỗi họ, với 2.000 lượt bootstrap phân tầng và seed 2209 theo khóa `bootstrap`.
 
 Đơn vị lấy mẫu là ID câu hỏi. Từ `results/own/heldout.jsonl`, tính \(D_i\) là chênh lệch điểm C1 trung bình trên 4 mẫu thường của DAPO và 4 mẫu thường của GRPO ở ID \(i\). Trong hai họ `two_channels` và `two_sites`, phương sai mẫu của \(D_i\) lần lượt là 0,0147159 và 0,0068876, đơn vị tỷ lệ bình phương trên 100 ID mỗi họ. Với cùng trọng số \(w_h=100/200\), \(SE \approx \sqrt{\sum_h w_h^2s_h^2/n_h}=0,007349\), tức khoảng **0,735 điểm phần trăm**. Nếu giữ tỷ lệ hai họ, phương sai theo cặp xấp xỉ như run này, các ID độc lập trong từng họ, kiểm định hai phía mức 5% và power 80%, xấp xỉ chuẩn cho \(N \approx 200((1,96+0,84)\times0,007349/0,03)^2\). Làm tròn và chia đều thành khoảng **96 ID**, 48 mỗi họ. Đây là ước lượng theo phương sai quan sát ở hai họ và cặp checkpoint cụ thể, có thể lạc quan nếu đổi họ hoặc cần tính cả biến động giữa các seed train.
 
 ## 5 · Giới hạn nhân quả và đối chứng
 
-So sánh thực nghiệm chính đánh giá hiệu năng của toàn bộ cấu hình GRPO và DAPO dưới cùng model revision, prompt và decode. Dữ liệu train, cận clip trên, cách cân token, mask cắt, phạt mềm và lấy mẫu online cùng đổi. Để kiểm riêng Dynamic Sampling, lấy GRPO/C1 làm đối chứng và chạy thêm `configs/ablation/online_sampling.yaml` với cùng seed 22, thứ tự 240 ID `train_grpo`, reward, loss, clip và số bước. Đo pass@1 ghép theo ID trên dev, cùng format rate, tỷ lệ nhóm có tín hiệu và số nhóm sinh thêm trên mỗi batch. S2 thực hiện đối chứng này. `submission/stretch/bonus_evidence.py` đối chiếu `results/abl_online/dev.jsonl` với GRPO từ `results/own/dev.jsonl`, cho +0,46875 điểm phần trăm pass@1 trên 160 cặp ID và CI 95% [−0,625; 1,5625]. Với khoảng này và một seed train, chưa xác định được Dynamic Sampling có cải thiện pass@1 ở cùng điều kiện. Đối chứng tiếp theo có thể lặp các cặp cùng một bộ seed train đã xác định trước, rồi so hiệu quả ở cả cùng số update và cùng ngân sách sinh.
+Tôi dùng held-out để đánh giá hai cấu hình trọn gói dưới cùng model revision, prompt và decode. Dữ liệu train, cận clip trên, cách gộp loss theo token, mask cắt, phạt mềm và lấy mẫu online cùng đổi. Để xem riêng Dynamic Sampling, tôi dựa vào S2 trên dev. Ablation dùng `configs/ablation/online_sampling.yaml` và giữ seed 22, thứ tự 240 ID `train_grpo`, reward, loss, clip và số bước theo `train.grpo` trong hai manifest ở `results/own/` và `results/abl_online/`. `submission/stretch/bonus_evidence.py` đối chiếu hai tệp `dev.jsonl` tương ứng. Khóa `s2.dev.online_minus_grpo_pass_at_1` cho +0,46875 điểm phần trăm trên 160 cặp ID (640 mẫu thường mỗi checkpoint), với CI 95% [−0,625; 1,5625]. Khoảng chứa 0, nên S2 chưa cho tôi căn cứ để quy mức tăng held-out cho Dynamic Sampling. Bước đối chứng tiếp theo tôi đề xuất là lặp cặp GRPO có và không có Dynamic Sampling trên cùng bộ seed đã định trước, rồi so cả khi giữ số update và khi giữ ngân sách sinh.
 
 ## 6 · Tín hiệu reward hacking
 
@@ -34,4 +34,10 @@ Khi weak reward tăng nhanh mà correctness chấm lại bằng C1 hoặc format
 - **SFT** phù hợp để soạn biên bản kiểm kho theo quy trình nội bộ khi đã có cặp dữ liệu đầu vào và biên bản mẫu đã duyệt. Demonstration cho thấy cấu trúc và nội dung được mong đợi.
 - **DPO** phù hợp để chỉnh giọng điệu khi phản hồi khiếu nại tồn kho nếu nhân viên có thể chọn câu trả lời lịch sự, rõ ràng và đúng quy trình hơn giữa hai bản. Dữ liệu huấn luyện là cặp ưu tiên theo từng tình huống.
 
-**Khai báo AI.** OpenAI Codex đã đọc tài liệu lab, đề xuất và triển khai bản ứng viên tám module CPU, bổ sung ca hồi quy và mã bonus, cài môi trường và gọi runner CUDA trên GPU của Quốc cho bốn lần train, kiểm artifact, chọn ngưỡng từ dev, chạy đánh giá và soạn bản thảo báo cáo, phản tư. Cách kiểm trong phiên gồm test công khai và ca âm/dương, đối chiếu hash frozen, tái tính calibration, trace lại reward và advantage, xác minh SHA lock đã có trên remote trước held-out và chấm lại từ raw completion cho cả phần chính và bonus. Quốc cần đọc bằng chứng, tự giải thích lập luận và xác nhận nội dung sẽ dùng theo mục 2 của `RULES.md`.
+## Khai báo sử dụng AI
+
+Tôi là Phạm Trấn Quốc. Đây là bài lab cá nhân của tôi. Tôi giao các đầu việc cho OpenAI Codex và dùng công cụ này để triển khai và chạy việc trên repo của mình. Tôi đã đọc lại phần quyết định chọn DAPO và phần khai báo AI của bản trước, rồi yêu cầu bổ sung căn cứ và làm rõ vai trò của hai bên.
+
+Trong phiên lab, Codex đọc tài liệu và đề xuất, viết bản ứng viên cho tám module CPU, test hồi quy và mã bonus. Codex cài môi trường, gọi runner CUDA trên GPU của tôi để train GRPO, DAPO, weak reward và ablation Dynamic Sampling, rồi thu và đối chiếu manifest, log, rollout, adapter và raw completion. Codex tổng hợp số liệu dev, đề xuất và ghi năm ngưỡng trước held-out, kiểm SHA lock trên remote, chạy replay và tự chấm, đồng thời soạn bản thảo báo cáo và phản tư. Ở lần rà soát này, Codex viết test tái hiện tràn số, sửa phép lấy trung bình trong hai hàm, chạy lại test và chấm từ bằng chứng đã lưu, rồi bổ sung diễn giải về quyết định model.
+
+Tôi kiểm tra nội dung bằng cách đọc lại lập luận, đối chiếu ngưỡng với `results/protocol.json`, so các chênh lệch và CI với `results/metrics.json`, và lần từ ID ví dụ tới completion gốc. Với bản sửa mới, tôi sẽ đọc lại bản thảo, kiểm thử và đối chiếu kết quả hồi quy, replay và điểm công khai được bàn giao trước khi xác nhận nội dung sử dụng. Tôi chịu trách nhiệm về phần dùng trong bài solo và về việc giải thích được các quyết định, theo mục 2 của `RULES.md`.

@@ -14,6 +14,8 @@ submission/REPORT.md mục 5; không sửa rlvr/verifiers.py sau khi lock protoc
 
 import pytest
 
+from rlvr.metrics import paired_bootstrap
+from rlvr.objectives import aggregate_loss
 from rlvr.verifiers import verify_final_line, weak_verifier
 
 NEW_EXPLOIT = {
@@ -48,3 +50,28 @@ def test_weak_positive_strict_negative(text, answer, truncated):
 def test_ascii_signed_final_line_preserves_valid_answers():
     assert verify_final_line("18 - 41 = -23\nĐáp số: -23", "-23") == 1.0
     assert verify_final_line("41 - 18 = 23\nĐáp số: 23", "23") == 1.0
+
+
+@pytest.mark.parametrize(("loss_type", "losses", "mask"), [
+    ("dapo", [[1e308, 1e308]], [[1, 1]]),
+    ("grpo", [[1e308], [1e308]], [[1], [1]]),
+], ids=["dapo-token-mean", "grpo-completion-mean"])
+def test_aggregate_loss_large_mean(loss_type, losses, mask):
+    assert aggregate_loss(losses, mask, loss_type) == 1e308
+
+
+def test_aggregate_loss_uneven_masked_batch():
+    losses = [[2, 100], [8, 11, 14], [900]]
+    mask = [[1, 0], [1, 1, 1], [0]]
+    assert aggregate_loss(losses, mask, "grpo") == 13 / 3
+    assert aggregate_loss(losses, mask, "dapo") == 35 / 4
+
+
+@pytest.mark.parametrize("reverse", [False, True], ids=["positive", "negative"])
+def test_paired_bootstrap_large_mean(reverse):
+    large = {"item-a": 1e308, "item-b": 1e308}
+    zero = {"item-a": 0.0, "item-b": 0.0}
+    families = {"item-a": "inventory", "item-b": "inventory"}
+    a, b = (zero, large) if reverse else (large, zero)
+    expected = -1e308 if reverse else 1e308
+    assert paired_bootstrap(a, b, families, iters=200, seed=2209) == (expected,) * 3
