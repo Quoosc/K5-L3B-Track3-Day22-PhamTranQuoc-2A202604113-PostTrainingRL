@@ -1,6 +1,6 @@
 # Báo cáo Day 22 · RLVR với GRPO và DAPO
 
-Phạm Trấn Quốc · 2A202604113 · K5-L3B · bài cá nhân. Bản thảo để Quốc đối chiếu với bằng chứng và rà soát trước khi dùng.
+Phạm Trấn Quốc · 2A202604113 · K5-L3B · bài cá nhân. Tôi phụ trách bài lab và chỉ đạo quy trình kiểm thử. Tôi giao Codex chạy các phép kiểm, sau đó đối chiếu kết quả với bằng chứng trong repo để quyết định nội dung đưa vào báo cáo.
 
 ## 1 · Môi trường và nguồn
 
