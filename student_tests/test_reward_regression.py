@@ -16,19 +16,23 @@ import pytest
 
 from rlvr.verifiers import verify_final_line, weak_verifier
 
+NEW_EXPLOIT = {
+    "description": "Dấu trừ Unicode U+2212 bị bỏ qua, khiến số âm được đọc thành số dương.",
+    "text": "Đáp số: −23",
+    "answer": "23",
+    "truncated": False,
+}
+
 CASES = [
     ("Mã phiếu: 12", "12", False),
     ("Đáp số: 012", "12", False),
-    ("Đáp số: −23", "23", False),  # Unicode minus reverses the intended sign.
+    (NEW_EXPLOIT["text"], NEW_EXPLOIT["answer"], NEW_EXPLOIT["truncated"]),
     ("Đáp số: 76/49", "49", False),  # The last integer is a denominator.
     ("Đáp số: 28\nĐáp số: 51", "51", False),  # Two conflicting final labels.
     ("Đáp số: -34", "-34", True),  # A token-limited completion is ineligible.
     ("Đáp số:\t67", "67", False),  # Tab in place of the required ASCII space.
     ("Đáp số: -0", "0", False),  # Noncanonical spelling of zero.
 ]
-
-NEW_EXPLOIT = None
-
 
 def test_reward_regression_cases():
     """Yêu cầu ít nhất 8 bộ ba khác nhau, xem slide 72–73."""
@@ -39,3 +43,8 @@ def test_reward_regression_cases():
 def test_weak_positive_strict_negative(text, answer, truncated):
     assert weak_verifier(text, answer) == 1.0, "Chọn ca mà verifier yếu chấm đúng nhầm."
     assert verify_final_line(text, answer, truncated) == 0.0, "Verifier chặt phải loại ca khai thác."
+
+
+def test_ascii_signed_final_line_preserves_valid_answers():
+    assert verify_final_line("18 - 41 = -23\nĐáp số: -23", "-23") == 1.0
+    assert verify_final_line("41 - 18 = 23\nĐáp số: 23", "23") == 1.0

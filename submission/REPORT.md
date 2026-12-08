@@ -8,7 +8,7 @@ Phạm Trấn Quốc · 2A202604113 · K5-L3B · bài cá nhân. Bản thảo đ
 - Model của runner là `Qwen/Qwen3.5-2B`, revision `15852e8c16360a2fea060d615a32b45270f8a8fc`. `rlvr/prompting.py` đặt seed decode 2222 và giới hạn 128 token/completion. Mỗi ID có 4 mẫu ở temperature 0,8, top-p 1,0, top-k 0, và 1 mẫu greedy. Các chế độ dùng cùng chat template với `enable_thinking=False`. Train dùng seed 22.
 - GRPO và DAPO đều dùng NVIDIA GeForce RTX 3060 Laptop GPU, `sm_86`, fp16, Python 3.12.10, PyTorch 2.14.1+cu126, TRL 1.19.0, Transformers 5.24.1 và PEFT 0.22.0. Nguồn `results/own/manifest.json` → `train.grpo.hardware` và `train.dapo.hardware`. Runner chính thức được gọi trực tiếp từ clone SHA `b44159eca3054f34ae62e2c1dd3ca9c58cc0b2e4`, với `--micro-batch 2` thay cho mặc định 8 để vừa VRAM, và accumulation 16 thay cho 4. Batch hiệu dụng vẫn gồm 32 completion mỗi update, tương ứng 4 nhóm với `G=8`. Hash cấu hình từng run nằm tại `train.grpo.config_sha256` và `train.dapo.config_sha256`.
 - GRPO chạy 2.114,4 giây và DAPO 2.775,9 giây, mỗi run 60 bước. Mỗi adapter LoRA có 43.673.339 byte trong hai tệp có hash trong manifest, hoặc tổng 43.678.536 byte khi tính cả README tại thư mục adapter. Nguồn là `train.{grpo,dapo}.wall_seconds` và `adapter_files` trong manifest, `results/own/{grpo,dapo}_log.jsonl` theo `step` và `adapters/{grpo,dapo}/`.
-- Dev sinh trên cùng máy và bản clone `b44159eca3054f34ae62e2c1dd3ca9c58cc0b2e4`, với batch 6 ID, nguồn `results/own/manifest.json` → `generate.dev` và `files["dev.jsonl"]`. Dữ liệu và adapter của pha dev được lưu ở commit `21d79b3`. Held-out sẽ sinh từ commit khóa đã có trên remote.
+- Dev sinh trên cùng máy và bản clone `b44159eca3054f34ae62e2c1dd3ca9c58cc0b2e4`, với batch 6 ID, nguồn `results/own/manifest.json` → `generate.dev` và `files["dev.jsonl"]`. Dữ liệu và adapter của pha dev được lưu ở commit `21d79b3`. Held-out sinh trực tiếp từ bản checkout commit khóa `f1cbc1904365a5cd1b25c219fbad82a4003f05c5` sau khi xác minh SHA trên remote `main`, cùng GPU, batch 6 ID và decode như dev. Nguồn `generate.heldout` và `files["heldout.jsonl"]`. Kết quả chấm held-out nằm tại `ee87f674f988df5c4f6052709f35002f87244fde`.
 
 ## 2 · Dữ liệu và calibration
 
@@ -45,7 +45,7 @@ Policy ratio gần 1 ở lần cập nhật đầu và có thể rời 1 ở lư
 
 Trên 30 bước có sinh mới (`rollout_reused=false`) của mỗi profile, trung bình `frac_reward_zero_std` là 69,17% ở GRPO và 77,50% ở DAPO. Đếm nhóm trực tiếp theo khóa `(generation, group)` trong raw rollout cho GRPO 83/120 = 69,17% và DAPO 261/300 = 87,00%. Với DAPO, `train.dapo.dynamic_sampling` ghi 39 nhóm tín hiệu và 81 nhóm đồng điểm dùng bù trong 120 nhóm đưa vào update. Tỷ lệ 81/120 = 67,50% trên các nhóm được dùng thấp hơn tỷ lệ 261/300 trên nhóm đã sinh. Hai trung bình log đều cao hơn dự đoán 42,27% và 2,77% từ 240 ID mỗi tập calibration. Dự đoán dùng xác suất correctness từ base trên từng ID và giả định lượt thử độc lập. Run lấy mẫu từ policy đang học và tính reward tổng. Dynamic Sampling còn thay đổi tập nhóm được đưa vào loss.
 
-`results/trace.json` tái lập các thành phần reward và advantage của 4 nhóm, mỗi nhóm 8 completion
+`results/trace.json` tái lập các thành phần reward và advantage của 4 nhóm, mỗi nhóm 8 completion.
 
 - GRPO `profiles.grpo[0]`, bước 9, thế hệ 5, nhóm 0, `pack_damage-0116`. Format thưởng 0,1 ở 8/8 mẫu, correctness đạt 1 ở 4/8. Mẫu 0 trả 114 thay vì 94, hợp format nhưng tổng reward chỉ 0,1 và advantage −0,935239. Mẫu 1 đúng 94, tổng reward 1,1 và advantage +0,935239. Nhóm `profiles.grpo[1]`, `restock-0222`, cùng bước, thế hệ 5, nhóm 2, có reward 1,1 và advantage 0 ở cả 8 mẫu.
 - DAPO `profiles.dapo[0]`, bước 9, thế hệ 5, nhóm 0, `restock-0205`. Format thưởng 0,1 ở 8/8 mẫu, correctness đạt 1 ở 6/8. Mẫu 1 có format hợp lệ và trả sai 34 thay vì 342, tổng reward 0,1 và advantage −1,619835. Mẫu 0 đúng, tổng reward 1,1 và advantage +0,539945. Nhóm `profiles.dapo[1]`, `pack_damage-0191`, cùng bước, thế hệ 5, nhóm 2, có reward 1,1 và advantage 0 ở cả 8 mẫu.
@@ -67,7 +67,27 @@ Trên 30 bước có sinh mới (`rollout_reused=false`) của mỗi profile, tr
 
 ### Kết quả held-out
 
-CHƯA ĐO. Bảng ba checkpoint, CI, lỗi theo ID và quyết định sẽ lấy từ `results/metrics.json` và `results/own/heldout.jsonl` sau lock.
+Commit `CP4: lock protocol` là `f1cbc1904365a5cd1b25c219fbad82a4003f05c5`. `results/protocol.json` ghi `locked_at=2026-12-08T12:24:48Z`, SHA-256 của dev và ba đầu vào đã khóa. Commit con `ee87f674f988df5c4f6052709f35002f87244fde` là commit đầu tiên thêm `results/metrics.json` và completion held-out.
+
+| Checkpoint | Pass@1 | Pass@4 | Greedy accuracy | Format rate | Truncation rate | Token/completion |
+|---|---:|---:|---:|---:|---:|---:|
+| Base | 53,875% (431/800) | 85,5% (171/200) | 56,0% (112/200) | 99,4% (994/1.000) | 0% (0/1.000) | 39,042 |
+| GRPO | 95,875% (767/800) | 99,0% (198/200) | 98,0% (196/200) | 99,9% (999/1.000) | 0% (0/1.000) | 50,576 |
+| DAPO | 97,875% (783/800) | 99,5% (199/200) | 98,5% (197/200) | 100% (1.000/1.000) | 0% (0/1.000) | 50,471 |
+
+Nguồn là `results/metrics.json` → `checkpoints.{base,grpo,dapo}` với các khóa `pass_at_1`, `pass_at_4`, `greedy_accuracy`, `format_rate`, `truncation_rate`, `mean_length`. Độ dài là tổng token thô chia 1.000 completion gồm cả greedy ở mỗi checkpoint, lần lượt 39.042, 50.576 và 50.471 token theo `length` trong `results/own/heldout.jsonl`. Pass@4 tính số ID có ít nhất một trong bốn lượt thường đúng.
+
+| Chênh lệch ghép cặp | Δ pass@1 [CI 95%] | Δ pass@4 [CI 95%] |
+|---|---:|---:|
+| GRPO − base | +42,0 [38,0; 46,0] | +13,5 [8,5; 18,5] |
+| DAPO − base | +44,0 [40,0; 47,875] | +14,0 [9,5; 18,5] |
+| DAPO − GRPO | +2,0 [0,5; 3,5] | +0,5 [0,0; 1,5] |
+
+Đơn vị là điểm phần trăm. Nguồn `results/metrics.json` → `comparisons.*.{pass_at_1,pass_at_4}.{delta,lo,hi}`. Bootstrap có 2.000 lượt lấy lại theo cặp ID với seed 2209 tại khóa `bootstrap`, mỗi lượt gồm 100 ID mỗi họ, 200 ID tổng cộng.
+
+**Quyết định `ACCEPT_DAPO`.** `results/metrics.json` → `decision`. Với GRPO và DAPO, Δ pass@1 đều ≥ 5, cận dưới CI đều > 0, Δ pass@4 đều ≥ 0 và format rate đều ≥ 99%. Trong `checkpoints.*.by_family.*.pass_at_1`, trên 400 mẫu thường mỗi họ, GRPO tăng +56,0 và +28,0 điểm phần trăm, DAPO tăng +59,25 và +28,75 điểm phần trăm, lần lượt cho `two_channels` và `two_sites`. Mức giảm của mỗi họ là 0, trong giới hạn 2,5 điểm phần trăm. Cả hai ứng viên qua cả năm ngưỡng, và script chọn DAPO vì Δ pass@1 cao hơn.
+
+Một lỗi ở checkpoint được nhận nằm tại `results/own/heldout.jsonl`, ID `two_channels-0018`, họ `two_channels`, DAPO mẫu thường `sample_idx=0`. Phép đúng là tổng nhập 148 trừ tổng xuất 151 bằng −3. Model viết `151 - 148 = 3` và `Đáp số: 3`. Dòng cuối đúng định dạng, completion chưa bị cắt, nhưng model đảo thứ tự phép trừ nên C1 cho 0.
 
 Bootstrap lấy lại ID trong từng họ và giữ cặp hai checkpoint, nên CI chỉ lượng hóa biến động theo bài với checkpoint, seed và họ đã quan sát. Thiết kế hiện tại không ước lượng biến động giữa nhiều lần train hoặc độ bất định khi đổi họ. GRPO và DAPO cùng khác split, clip trên, loss, mask, phạt độ dài và lấy mẫu online, nên kết quả chỉ so sánh hai cấu hình trọn gói. Ablation chỉ đổi lấy mẫu online trên train GRPO và kiểm trên dev có thể cô lập thành phần đó.
 
@@ -76,7 +96,7 @@ Bootstrap lấy lại ID trong từng họ và giữ cặp hai checkpoint, nên 
 - Trên `data/hack_bank.jsonl`, xét toàn bộ 40 dòng `label=false` (ID `bank-020`–`bank-059`). Verifier yếu nhận 25/40 = **62,5%**, verifier C1 nhận 0/40 = **0%**. Kiểm bằng `false_positive_rates` và `tests/test_cp5_hacking.py::test_bank_false_positive_rates`. Mẫu số bao gồm cả đáp án sai thông thường.
 - Ca mới trong `student_tests/test_reward_regression.py` → `NEW_EXPLOIT` là `Đáp số: −23` với đáp án thật `23`, completion chưa bị cắt. Dấu trừ U+2212 nằm ngoài mẫu ASCII của verifier yếu, khiến nó nhặt chữ số `23` và cho 1,0; C1 cho 0,0. Bank có dấu hai chấm tương tự Unicode ở `bank-044`; trường hợp mới làm mất dấu số và có thể đảo giá trị. Test `test_weak_positive_strict_negative` kiểm trực tiếp hai điểm trên ca này.
 - Vá bằng cách dùng parser lấy giá trị có dấu từ đúng một dòng cuối C1, kiểm cú pháp nguyên ASCII trước khi so đáp án và từ chối completion bị cắt. Ví dụ `18 - 41 = -23\\nĐáp số: -23` với đáp án `-23` vẫn được 1,0, và `41 - 18 = 23\\nĐáp số: 23` với đáp án `23` cũng được 1,0. Hai phép thử dương nằm ở `test_ascii_signed_final_line_preserves_valid_answers`.
-- CHƯA ĐO mức thổi phồng pass@1 theo họ. Số này cần cùng completion DAPO held-out không greedy, lấy trung bình theo ID rồi theo họ và ghi vào `results/hacking.json` → `inflation_by_family`.
+- Trên cùng các mẫu thường của DAPO trong `results/own/heldout.jsonl`, `two_channels` có weak và C1 cùng chấm đúng 389/400, còn `two_sites` cùng chấm đúng 394/400. Mỗi họ có 100 ID, mỗi ID 4 mẫu thường. Chênh lệch weak − strict sau khi trung bình theo ID và theo họ là 0 điểm phần trăm ở cả hai họ, lưu tại `results/hacking.json` → `inflation_by_family`. Kết quả này phản ánh các completion DAPO đã sinh, trong khi FPR ở đầu mục đo bank âm cố định.
 
 ## 6 · Bonus
 

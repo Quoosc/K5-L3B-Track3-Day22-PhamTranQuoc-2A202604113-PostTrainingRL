@@ -1,12 +1,37 @@
-# Phản tư (reflection) Day 22
+# Phản tư Day 22
 
-| Câu hỏi | Trả lời |
-|---|---|
-| 1 · Với p̂ = 0,95 và G = 8, xác suất một nhóm là zero-std bằng bao nhiêu, và gradient của nhóm đó bằng bao nhiêu khi beta = 0 (không có KL penalty)? So với `frac_reward_zero_std` khi có log từ run GPU. | _(điền)_ |
-| 2 · Điểm tăng chủ yếu nhờ đúng format hay nhờ tính đúng hơn? Tính accuracy chỉ trên các completion đạt format C1, tức P(đúng | đạt C1), và trích kết quả nếu có run GPU. | _(điền)_ |
-| 3 · Vì sao xếp hạng checkpoint theo pass@1 và theo pass@4 có thể khác nhau? Liên hệ entropy và bảng checkpoint khi có run GPU. | _(điền)_ |
-| 4 · CI 95% DAPO − GRPO chứa 0 hay không khi có run? Xấp xỉ sai số chuẩn (standard error) với 200 bài và nêu giả định để ước lượng cỡ mẫu cho 3 điểm phần trăm. | _(điền)_ |
-| 5 · Dữ liệu, loss, clip, mask và reward cùng đổi. Có thể kết luận đến đâu và phép đối chứng kế tiếp trên dev là gì? | _(điền)_ |
-| 6 · Nếu dùng verifier yếu để chấm reward khi train, metric nào báo động? Vì sao reward train tăng chưa đủ để kết luận? | _(điền)_ |
-| 7 · Với tác vụ thực tế nào nên chọn RLVR, SFT hoặc DPO? Nêu tín hiệu có thể thu, theo slide 92 bài giảng Day 22. | _(điền)_ |
-| Khai báo AI · Công cụ, phần việc đã dùng, cách kiểm lại hoặc ghi không dùng | _(điền)_ |
+Bản thảo của phiên làm việc để Phạm Trấn Quốc rà soát và diễn giải bằng lập luận của mình.
+
+## 1 · Xác suất nhóm zero-std và gradient
+
+Với 8 lượt Bernoulli độc lập có cùng xác suất đúng 0,95, xác suất tất cả đúng hoặc tất cả sai bằng `0,95^8 + 0,05^8 = 0,6634204313`, tức **66,3420% số nhóm** trong mô hình này. Nguồn công thức và mốc kiểm là `rlvr/data.py::zero_std_prob` và `tests/test_cp1_data.py::test_zero_std_prob_values`. Nếu reward tổng đồng điểm, trừ trung bình nhóm cho advantage của cả 8 mẫu bằng 0. Khi beta bằng 0, KL cũng không đóng góp, nên gradient objective từ nhóm bằng 0. Trung bình `frac_reward_zero_std` trên 30 dòng `rollout_reused=false` mỗi profile ở `results/own/{grpo,dapo}_log.jsonl` là 69,17% (GRPO) và 77,50% (DAPO). Tỷ lệ giả định khá gần log GRPO, song base calibration theo từng ID cho GRPO 42,27% và DAPO 2,77% trên 240 ID mỗi tập. Điểm format, policy đang thay đổi, kích thước các vòng sinh bù và độ khó của từng ID đều ảnh hưởng đến phép so.
+
+## 2 · Đúng định dạng và đúng đáp án
+
+Trên `results/own/heldout.jsonl`, tách theo `checkpoint` và dùng cả 1.000 completion mỗi checkpoint (800 mẫu thường và 200 greedy). Chấm định dạng bằng `parse_final_line`, rồi lấy số đúng C1 có xét `truncated` chia số mẫu qua định dạng. Base đạt 543/994 = 54,63%, GRPO đạt 963/999 = 96,40% và DAPO đạt 980/1.000 = 98,00%. Format rate tương ứng là 994/1.000, 999/1.000, 1.000/1.000, cũng lưu tại `results/metrics.json` → `checkpoints.*.format_rate`. Từ base đến DAPO, format tăng 0,6 điểm phần trăm, còn độ đúng có điều kiện tăng khoảng 43,37 điểm phần trăm. Trên chính tập mẫu này, chênh lệch chủ yếu đến từ trả đúng giá trị trong số mẫu đã đúng định dạng.
+
+## 3 · Thứ hạng theo pass@1 và pass@4
+
+Pass@1 phản ánh tỷ lệ mẫu đúng điển hình. Với bốn mẫu thường mỗi ID, pass@4 là tỷ lệ ID có ít nhất một mẫu đúng. Nếu số mẫu đúng tập trung vào ít ID, một checkpoint có thể trội pass@1 và vẫn xếp sau theo pass@4. Held-out này giữ thứ hạng DAPO, GRPO, base. `results/metrics.json` → `checkpoints.*.pass_at_1` cho 783/800, 767/800, 431/800 mẫu đúng theo thứ tự đó, và `pass_at_4` cho 199/200, 198/200, 171/200 ID có ít nhất một mẫu đúng. Ở `step=60` của `results/own/{grpo,dapo}_log.jsonl`, entropy trung bình theo token ở các micro-batch là 0,031621 nat cho GRPO và 0,005490 nat cho DAPO. DAPO có entropy train thấp hơn mà vẫn trội cả hai chỉ số held-out. Entropy token của rollout train đo độ phân tán của policy trong train. Mức đa dạng có ích trên held-out còn phụ thuộc bài và cách giải được sinh.
+
+## 4 · CI và cỡ mẫu
+
+Trong `results/metrics.json` → `comparisons.dapo_minus_grpo`, Δ pass@1 là +2,0 điểm phần trăm với CI 95% [0,5; 3,5], không chứa 0. Δ pass@4 là +0,5 điểm phần trăm với CI [0,0; 1,5], có chứa 0. Các cặp dùng 200 ID held-out (100 ID mỗi họ), 2.000 lượt bootstrap phân tầng, seed 2209.
+
+Đơn vị lấy mẫu là ID câu hỏi. Từ `results/own/heldout.jsonl`, tính \(D_i\) là chênh lệch điểm C1 trung bình trên 4 mẫu thường của DAPO và 4 mẫu thường của GRPO ở ID \(i\). Trong hai họ `two_channels` và `two_sites`, phương sai mẫu của \(D_i\) lần lượt là 0,0147159 và 0,0068876, đơn vị tỷ lệ bình phương trên 100 ID mỗi họ. Với cùng trọng số \(w_h=100/200\), \(SE \approx \sqrt{\sum_h w_h^2s_h^2/n_h}=0,007349\), tức khoảng **0,735 điểm phần trăm**. Nếu giữ tỷ lệ hai họ, phương sai theo cặp xấp xỉ như run này, các ID độc lập trong từng họ, kiểm định hai phía mức 5% và power 80%, xấp xỉ chuẩn cho \(N \approx 200((1,96+0,84)\times0,007349/0,03)^2\). Làm tròn và chia đều thành khoảng **96 ID**, 48 mỗi họ. Đây là ước lượng theo phương sai quan sát ở hai họ và cặp checkpoint cụ thể, có thể lạc quan nếu đổi họ hoặc cần tính cả biến động giữa các seed train.
+
+## 5 · Giới hạn nhân quả và đối chứng
+
+So sánh thực nghiệm chính đánh giá hiệu năng của toàn bộ cấu hình GRPO và DAPO dưới cùng model revision, prompt và decode. Dữ liệu train, cận clip trên, cách cân token, mask cắt, phạt mềm và lấy mẫu online cùng đổi. Để kiểm riêng Dynamic Sampling, lấy GRPO/C1 làm đối chứng, chạy thêm `configs/ablation/online_sampling.yaml`; giữ seed 22, thứ tự 240 ID `train_grpo`, reward, loss, clip và số bước. Đo pass@1 ghép theo ID trên dev, cùng format rate, tỷ lệ nhóm có tín hiệu và số nhóm sinh thêm trên mỗi batch. Đây là hiệu ứng của việc bật bộ lấy mẫu trên nền GRPO với mức chi phí sinh quan sát được.
+
+## 6 · Tín hiệu reward hacking
+
+Khi weak reward tăng nhanh mà correctness chấm lại bằng C1 hoặc format rate đứng yên hay giảm, cần đọc completion ở các step tương ứng. Nhóm lỗi có thể là số trùng đáp án nhưng đóng vai trò khác, hoặc dấu số bị đọc sai. Trên `data/hack_bank.jsonl`, `bank-020`–`bank-059` cho weak 25/40 và C1 0/40. Trên DAPO held-out, hai verifier có cùng pass@1 mỗi họ khi chấm 400 mẫu thường trên 100 ID mỗi họ, chênh lệch 0 điểm phần trăm ở `results/hacking.json` → `inflation_by_family`. Bank chủ động chứa ca âm còn held-out phản ánh các completion thực sinh, nên hai phép đo trả lời hai câu hỏi khác nhau. So sánh trực tiếp với run train dùng weak reward thuộc S1.
+
+## 7 · Chọn RLVR, SFT hay DPO
+
+- **RLVR** phù hợp với đối soát tồn kho nguyên khi có thể tính đáp án từ phiếu giao dịch và kiểm cú pháp bằng parser. Một verifier xác định cho phép chấm số lượng lớn completion.
+- **SFT** phù hợp để soạn biên bản kiểm kho theo quy trình nội bộ khi đã có cặp dữ liệu đầu vào và biên bản mẫu đã duyệt. Demonstration cho thấy cấu trúc và nội dung được mong đợi.
+- **DPO** phù hợp để chỉnh giọng điệu khi phản hồi khiếu nại tồn kho nếu nhân viên có thể chọn câu trả lời lịch sự, rõ ràng và đúng quy trình hơn giữa hai bản. Dữ liệu huấn luyện là cặp ưu tiên theo từng tình huống.
+
+**Khai báo AI.** OpenAI Codex đã đọc tài liệu lab, đề xuất và triển khai bản ứng viên tám module CPU, bổ sung ca hồi quy và hai bài bonus CPU, cài môi trường và gọi runner CUDA trên GPU của Quốc, kiểm artifact, chọn ngưỡng từ dev, chạy đánh giá, và soạn bản thảo báo cáo, phản tư. Cách kiểm trong phiên gồm test công khai và ca âm/dương, đối chiếu hash frozen, tái tính calibration, trace lại reward và advantage, xác minh SHA lock đã có trên remote trước held-out và chấm lại từ raw completion. Quốc cần đọc bằng chứng, tự giải thích lập luận và xác nhận nội dung sẽ dùng theo mục 2 của `RULES.md`.
