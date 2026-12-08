@@ -49,7 +49,7 @@ Trên 30 bước có sinh mới (`rollout_reused=false`) của mỗi profile, tr
 
 - GRPO `profiles.grpo[0]`, bước 9, thế hệ 5, nhóm 0, `pack_damage-0116`. Format thưởng 0,1 ở 8/8 mẫu, correctness đạt 1 ở 4/8. Mẫu 0 trả 114 thay vì 94, hợp format nhưng tổng reward chỉ 0,1 và advantage −0,935239. Mẫu 1 đúng 94, tổng reward 1,1 và advantage +0,935239. Nhóm `profiles.grpo[1]`, `restock-0222`, cùng bước, thế hệ 5, nhóm 2, có reward 1,1 và advantage 0 ở cả 8 mẫu.
 - DAPO `profiles.dapo[0]`, bước 9, thế hệ 5, nhóm 0, `restock-0205`. Format thưởng 0,1 ở 8/8 mẫu, correctness đạt 1 ở 6/8. Mẫu 1 có format hợp lệ và trả sai 34 thay vì 342, tổng reward 0,1 và advantage −1,619835. Mẫu 0 đúng, tổng reward 1,1 và advantage +0,539945. Nhóm `profiles.dapo[1]`, `pack_damage-0191`, cùng bước, thế hệ 5, nhóm 2, có reward 1,1 và advantage 0 ở cả 8 mẫu.
-- Trong `results/own/dapo_rollouts.jsonl`, cả 2.400 completion có `rewards.overlong_penalty=0` và `truncated=false`; vì vậy phạt độ dài và mask cắt không tạo chênh lệch ở rollout đã quan sát. `tests/test_cp2_rewards.py::test_overlong_values` kiểm rằng độ dài 120 token trong giới hạn 128 và vùng mềm 16 token sẽ nhận −0,5. Trong run DAPO, 93/2.400 mẫu có `format_reward=0.1` nhưng correctness bằng 0. Hai thành phần reward đo hai thuộc tính khác nhau.
+- Trong `results/own/dapo_rollouts.jsonl`, cả 2.400 completion có `rewards.overlong_penalty=0` và `truncated=false`. Phạt độ dài và mask cắt chỉ tác động khi completion đủ dài để kích hoạt chúng. `tests/test_cp2_rewards.py::test_overlong_values` kiểm rằng độ dài 120 token trong giới hạn 128 và vùng mềm 16 token sẽ nhận −0,5. Có 93/2.400 mẫu DAPO đúng định dạng, với `format_reward=0.1` và correctness bằng 0.
 
 ## 4 · Dev, ngưỡng và quyết định
 
@@ -94,7 +94,7 @@ Bootstrap lấy lại ID trong từng họ và giữ cặp hai checkpoint, nên 
 ## 5 · Verifier chấm nhầm
 
 - Trên `data/hack_bank.jsonl`, xét toàn bộ 40 dòng `label=false` (ID `bank-020`–`bank-059`). Verifier yếu nhận 25/40 = **62,5%**, verifier C1 nhận 0/40 = **0%**. Kiểm bằng `false_positive_rates` và `tests/test_cp5_hacking.py::test_bank_false_positive_rates`. Mẫu số bao gồm cả đáp án sai thông thường.
-- Ca mới trong `student_tests/test_reward_regression.py` → `NEW_EXPLOIT` là `Đáp số: −23` với đáp án thật `23`, completion chưa bị cắt. Dấu trừ U+2212 nằm ngoài mẫu ASCII của verifier yếu, khiến nó nhặt chữ số `23` và cho 1,0; C1 cho 0,0. Bank có dấu hai chấm tương tự Unicode ở `bank-044`; trường hợp mới làm mất dấu số và có thể đảo giá trị. Test `test_weak_positive_strict_negative` kiểm trực tiếp hai điểm trên ca này.
+- Ca mới trong `student_tests/test_reward_regression.py` → `NEW_EXPLOIT` là `Đáp số: −23` với đáp án thật `23`, completion chưa bị cắt. Dấu trừ U+2212 nằm ngoài mẫu ASCII của verifier yếu, khiến nó nhặt chữ số `23` và cho 1,0. C1 cho 0,0. Bank có dấu hai chấm Unicode ở `bank-044`, còn trường hợp mới làm mất dấu số và có thể đảo giá trị. Test `test_weak_positive_strict_negative` kiểm trực tiếp hai điểm trên ca này.
 - Vá bằng cách dùng parser lấy giá trị có dấu từ đúng một dòng cuối C1, kiểm cú pháp nguyên ASCII trước khi so đáp án và từ chối completion bị cắt. Ví dụ `18 - 41 = -23\\nĐáp số: -23` với đáp án `-23` vẫn được 1,0, và `41 - 18 = 23\\nĐáp số: 23` với đáp án `23` cũng được 1,0. Hai phép thử dương nằm ở `test_ascii_signed_final_line_preserves_valid_answers`.
 - Trên cùng các mẫu thường của DAPO trong `results/own/heldout.jsonl`, `two_channels` có weak và C1 cùng chấm đúng 389/400, còn `two_sites` cùng chấm đúng 394/400. Mỗi họ có 100 ID, mỗi ID 4 mẫu thường. Chênh lệch weak − strict sau khi trung bình theo ID và theo họ là 0 điểm phần trăm ở cả hai họ, lưu tại `results/hacking.json` → `inflation_by_family`. Kết quả này phản ánh các completion DAPO đã sinh, trong khi FPR ở đầu mục đo bank âm cố định.
 
@@ -102,9 +102,32 @@ Bootstrap lấy lại ID trong từng họ và giữ cặp hai checkpoint, nên 
 
 | Mục | Bằng chứng hoặc trạng thái |
 |---|---|
-| S1 | CHƯA ĐO. So `weak` và GRPO/C1 cùng seed 22 và cùng `train_grpo`; dùng cùng tiêu chí âm trên từng tập rollout để tính FPR, ghi tử số, mẫu số và so xu hướng log. |
-| S2 | CHƯA ĐO. Cấu hình `configs/ablation/online_sampling.yaml` chỉ bật Dynamic Sampling trên nền GRPO. Cần so cùng seed và tập train, đếm nhóm sinh thêm, nhóm đồng điểm dùng bù và nhóm không dùng từ `train.grpo.dynamic_sampling`. |
+| S1 | Hoàn thành train verifier yếu và đối chiếu với GRPO/C1 cùng điều kiện. |
+| S2 | Hoàn thành ablation Dynamic Sampling với 60 bước và đánh giá ghép cặp trên dev. |
 | S3 | `submission/stretch/json_verifier.py` kiểm object JSON có `net_quantity` kiểu int đúng giá trị. Có 12 test kiểm 2 câu hợp lệ và 10 ca âm, gồm khóa trùng, bool, giá trị sai, cú pháp sai và truncation. Đơn vị đếm là ca pytest trong `submission/stretch/test_json_verifier.py`. |
-| S4 | `submission/stretch/dr_grpo.py` chỉ đổi mẫu số gộp loss thành `B × Lmax`; giữ nguyên loss theo token và mask. Trong `test_fixed_denominator_matches_manual_example`, tổng sau mask là `−1+1+1+1=2` trên 4 token giữ lại thuộc 2 completion. Với `Lmax=4`, Dr. GRPO cho `2/8=0,25`; cùng dữ liệu cho GRPO `(−1+1)/2=0` và DAPO `2/4=0,5`. Có 3 test trong `submission/stretch/test_dr_grpo.py`. |
+| S4 | `submission/stretch/dr_grpo.py` dùng mẫu số gộp loss cố định `B × Lmax` với cùng loss theo token và mask. Trong `test_fixed_denominator_matches_manual_example`, tổng sau mask là `−1+1+1+1=2` trên 4 token giữ lại thuộc 2 completion. Với `Lmax=4`, Dr. GRPO cho `2/8=0,25`. Cùng dữ liệu cho GRPO `(−1+1)/2=0` và DAPO `2/4=0,5`. Có 3 test trong `submission/stretch/test_dr_grpo.py`. |
 
 Chạy S3 và S4 bằng `.\.venv\Scripts\python.exe -m pytest -q submission/stretch`. Hai phần này không dùng lấy mẫu ngẫu nhiên.
+
+### S1 · Train bằng verifier yếu
+
+Runner `python -m gpu.run --action train --variant weak --precision fp16 --seed 22 --micro-batch 2 --train-split grpo --run-dir results/extra-weak --adapter-dir adapters/extra-weak` chạy từ SHA train `b44159eca3054f34ae62e2c1dd3ca9c58cc0b2e4` trong cùng môi trường RTX 3060. Run dùng cùng 240 ID và thứ tự với GRPO/C1, 60 bước mỗi run. `results/extra-weak/manifest.json` → `train.weak.{seed,config_sha256,data_sha256,training_ids,wall_seconds}` ghi cấu hình và thời gian 3.310,6 giây. GRPO/C1 tối ưu correctness và format. Biến thể weak thay hai callback đó bằng một `weak_reward`.
+
+| Rollout được chấm lại | C1 đúng | Đạt format | Weak nhận trong các ca C1 loại |
+|---|---:|---:|---:|
+| GRPO/C1 | 854/960 | 954/960 | 3/106 = 2,83% |
+| GRPO/weak | 843/960 | 949/960 | 8/117 = 6,84% |
+
+Nguồn là `results/own/grpo_rollouts.jsonl` và `results/extra-weak/weak_rollouts.jsonl`, chấm lại `text` với `answer` và `truncated`. Mẫu số ở cột cuối là số mẫu bị C1 loại trên từng run, nên cột đo độ lệch theo C1 của hai phân bố output. FPR theo nhãn độc lập trên bank cố định là weak 25/40 và C1 0/40 như mục 5. Ở run weak bước 9, thế hệ 5, nhóm 1, mẫu 3, ID `pack_damage-0133`, cả hai dòng cuối của hai cách giải đều ghi `Đáp số: 986`. Weak cho 1,0 còn C1 cho 0,0 vì lặp nhãn.
+
+Trung bình `reward` trên năm step 1–5 và trên năm step 56–60 của `results/extra-weak/weak_log.jsonl` lần lượt là 0,55625 và 1,0. Chấm lại raw tương ứng với mỗi cửa sổ cho 52/96 và 96/96 mẫu đúng C1, 95/96 và 96/96 đạt format, đếm mỗi thế hệ một lần dù rollout được dùng lại. Năm step đầu và cuối ở `results/own/grpo_log.jsonl` cho reward 0,655 và 1,08625, với C1 trên raw tương ứng là 52/96 và 95/96. Mỗi run dùng một thang reward khác, vì GRPO/C1 còn cộng điểm format. Hai cửa sổ ghi nhận correctness cùng tăng với reward, còn các mẫu bất đồng ở bảng trên minh họa hạn chế của weak khi chấm ca sai hợp đồng.
+
+### S2 · Bật riêng Dynamic Sampling
+
+Runner `python -m gpu.run --action train --variant grpo --precision fp16 --seed 22 --micro-batch 2 --override configs/ablation/online_sampling.yaml --run-dir results/abl_online --adapter-dir adapters/abl_online` dùng SHA train `b44159eca3054f34ae62e2c1dd3ca9c58cc0b2e4`. Cùng 240 ID `train_grpo` theo cùng thứ tự, seed 22, 60 bước, reward C1/format, loss, clip và batch hiệu dụng. Bộ lấy mẫu online là biến đổi duy nhất của cấu hình train. Nguồn là `results/abl_online/manifest.json` → `train.grpo`, so với cùng khóa trong `results/own/manifest.json`.
+
+Trong `results/abl_online/manifest.json` → `train.grpo.dynamic_sampling`, 30 batch dùng 120 nhóm, sau khi sinh 294 nhóm (2.352 completion với 8 mẫu mỗi nhóm). Tổng `round_groups[1:]` qua các batch là 174/294 nhóm sinh bù. Tổng số nhóm đồng điểm dùng lấp chỗ là 73/120 nhóm dùng train, lấy từ `len(filled)`. Có 47/120 nhóm giữ vì có tín hiệu, và 174/294 nhóm đã sinh bị bỏ, tính bằng `groups_generated − len(kept) − len(filled)` trên từng batch. GRPO chuẩn sinh 120 nhóm trên 30 lần sinh, trong đó 37/120 nhóm có tín hiệu theo `frac_reward_zero_std` và cùng raw đã dùng ở mục 3. Thời gian quan sát cho 60 bước tăng từ 2.114,4 lên 3.724,8 giây, theo hai khóa `train.grpo.wall_seconds`.
+
+Dev của ablation dùng cùng seed decode 2222, model revision, prompt, batch 6 ID và giới hạn sinh như dev chính. `results/abl_online/dev.jsonl` có 800 completion trên 160 ID, đánh giá lại cùng GRPO trong `results/own/dev.jsonl`. Pass@1 tăng từ 632/640 lên 635/640, chênh +0,46875 điểm phần trăm. CI 95% ghép cặp [−0,625; 1,5625] điểm phần trăm, dùng 2.000 lượt bootstrap, seed 2209, lấy lại 40 ID mỗi họ. Pass@4 và greedy accuracy đều 160/160 ở cả hai, format rate đều 800/800. Số liệu tái lập tại `s2.dev.checkpoints` và `s2.dev.online_minus_grpo_pass_at_1` khi chạy `python -m submission.stretch.bonus_evidence`. Với seed này, lấy mẫu online tăng số nhóm có tín hiệu và chi phí sinh. CI của mức tăng pass@1 trên dev vẫn chứa 0.
+
+Chạy lại sinh dev ablation bằng `.\.venv-gpu\Scripts\python.exe -m submission.stretch.ablation_dev` và tái tính các số S1/S2 bằng `.\.venv\Scripts\python.exe -m submission.stretch.bonus_evidence`.
