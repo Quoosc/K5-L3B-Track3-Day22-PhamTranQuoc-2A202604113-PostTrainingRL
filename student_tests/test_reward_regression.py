@@ -19,6 +19,12 @@ from rlvr.verifiers import verify_final_line, weak_verifier
 CASES = [
     ("Mã phiếu: 12", "12", False),
     ("Đáp số: 012", "12", False),
+    ("Đáp số: −23", "23", False),  # Unicode minus reverses the intended sign.
+    ("Đáp số: 76/49", "49", False),  # The last integer is a denominator.
+    ("Đáp số: 28\nĐáp số: 51", "51", False),  # Two conflicting final labels.
+    ("Đáp số: -34", "-34", True),  # A token-limited completion is ineligible.
+    ("Đáp số:\t67", "67", False),  # Tab in place of the required ASCII space.
+    ("Đáp số: -0", "0", False),  # Noncanonical spelling of zero.
 ]
 
 NEW_EXPLOIT = None
@@ -26,15 +32,10 @@ NEW_EXPLOIT = None
 
 def test_reward_regression_cases():
     """Yêu cầu ít nhất 8 bộ ba khác nhau, xem slide 72–73."""
-    if len(set(CASES)) < 8:
-        raise NotImplementedError("TODO CP2: test_reward_regression_cases")
+    assert len(set(CASES)) >= 8
 
 
 @pytest.mark.parametrize("text,answer,truncated", CASES)
 def test_weak_positive_strict_negative(text, answer, truncated):
     assert weak_verifier(text, answer) == 1.0, "Chọn ca mà verifier yếu chấm đúng nhầm."
-    try:
-        score = verify_final_line(text, answer, truncated)
-    except NotImplementedError as error:
-        pytest.fail(f"Hoàn thành verifier C1 trước khi chạy negative case. {error}", pytrace=False)
-    assert score == 0.0, "Verifier chặt phải loại ca khai thác."
+    assert verify_final_line(text, answer, truncated) == 0.0, "Verifier chặt phải loại ca khai thác."
