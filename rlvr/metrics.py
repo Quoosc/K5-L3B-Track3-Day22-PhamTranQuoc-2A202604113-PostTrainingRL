@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from collections.abc import Sequence
+from fractions import Fraction
 import math
 import random
 from statistics import mean
@@ -20,6 +21,18 @@ def pass_at_k(n: int, c: int, k: int) -> float:
         return 1.0
     all_draws = math.comb(n, k)
     return (all_draws - math.comb(n - c, k)) / all_draws
+
+
+def _paired_difference(left: int | float, right: int | float) -> int | float | Fraction:
+    try:
+        delta = left - right
+        if type(delta) is not float or math.isfinite(delta):
+            return delta
+    except OverflowError:
+        # Mixed subtraction can overflow while converting a large integer to float.
+        pass
+    # Recover from the original operands before averaging the differences.
+    return Fraction(left) - Fraction(right)
 
 
 def paired_bootstrap(a: dict[str, float], b: dict[str, float], families: dict[str, str],
@@ -53,7 +66,7 @@ def paired_bootstrap(a: dict[str, float], b: dict[str, float], families: dict[st
             for value in (a[key], b[key])
         ):
             raise ValueError("Invalid family or score in bootstrap input")
-        grouped[family].append(a[key] - b[key])
+        grouped[family].append(_paired_difference(a[key], b[key]))
 
     strata = [grouped[family] for family in sorted(grouped)]
     rng = random.Random(seed)

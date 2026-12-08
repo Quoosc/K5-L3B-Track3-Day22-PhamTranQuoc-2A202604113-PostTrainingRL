@@ -75,3 +75,14 @@ def test_paired_bootstrap_large_mean(reverse):
     a, b = (zero, large) if reverse else (large, zero)
     expected = -1e308 if reverse else 1e308
     assert paired_bootstrap(a, b, families, iters=200, seed=2209) == (expected,) * 3
+
+
+@pytest.mark.parametrize("reverse", [False, True], ids=["positive", "negative"])
+def test_paired_bootstrap_delta_overflow(reverse):
+    a = {"x": 1e308, "y": 0.0}
+    b = {"x": -1e308, "y": 0.0}
+    families = {"x": "A", "y": "B"}
+    if reverse:
+        a, b = b, a
+    expected = -1e308 if reverse else 1e308
+    assert paired_bootstrap(a, b, families, iters=200, seed=2209) == (expected,) * 3
