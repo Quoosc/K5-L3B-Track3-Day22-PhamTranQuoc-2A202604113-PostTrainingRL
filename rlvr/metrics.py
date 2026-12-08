@@ -1,5 +1,10 @@
 """Pass-at-k and paired, family-stratified intervals."""
 
+from collections import defaultdict
+from collections.abc import Sequence
+import math
+import random
+from statistics import mean
 
 def pass_at_k(n: int, c: int, k: int) -> float:
     """Trả ước lượng pass@k, xem slide 89–90.
@@ -9,11 +14,12 @@ def pass_at_k(n: int, c: int, k: int) -> float:
     không hoàn lại trong n mẫu có c đúng, xác suất đó bằng 0 khi n-c < k.
     Trả float. Ví dụ n=4, c=2, k=2 cho 5/6.
     """
-    # Pseudo-code
-    # 1. Kiểm tra miền -> ValueError.
-    # 2. Nếu n - c < k: return 1.0
-    # 3. return 1 - C(n - c, k) / C(n, k)      (math.comb)
-    raise NotImplementedError("TODO CP4: pass_at_k")
+    if any(type(value) is not int for value in (n, c, k)) or not (1 <= k <= n and 0 <= c <= n):
+        raise ValueError("Require integers with 1 <= k <= n and 0 <= c <= n")
+    if n - c < k:
+        return 1.0
+    all_draws = math.comb(n, k)
+    return (all_draws - math.comb(n - c, k)) / all_draws
 
 
 def paired_bootstrap(a: dict[str, float], b: dict[str, float], families: dict[str, str],
@@ -33,15 +39,31 @@ def paired_bootstrap(a: dict[str, float], b: dict[str, float], families: dict[st
     2000 vòng, chỉ số là 49 và 1949. Nếu mọi delta là 0.25, cả ba số
     trả về đều bằng 0.25, kể cả họ một phần tử.
     """
-    # Pseudo-code
-    # 1. Kiểm tra ba dict cùng tập id, iters, seed -> ValueError.
-    # 2. delta[id] = a[id] - b[id]; gom delta theo family (family và id đều sắp tăng).
-    # 3. rng = random.Random(seed)
-    # 4. Lặp iters vòng: trong mỗi family có m id, rút m lần rng.randrange(m)
-    #    (có hoàn lại); trung bình mọi delta đã rút -> một giá trị của vòng.
-    # 5. Sắp các giá trị vòng; lo, hi = phần tử thứ ceil(p * iters) - 1, p = 0.025 và 0.975.
-    # 6. return (trung bình delta gốc, lo, hi)
-    raise NotImplementedError("TODO CP4: paired_bootstrap")
+    if (type(iters) is not int or iters < 1 or type(seed) is not int
+            or not all(isinstance(values, dict) for values in (a, b, families))
+            or not a or a.keys() != b.keys() or a.keys() != families.keys()):
+        raise ValueError("Bootstrap requires paired nonempty maps and valid sampling parameters")
+    if any(not isinstance(key, str) or not key for key in a):
+        raise ValueError("Paired IDs must be nonempty strings")
+    grouped = defaultdict(list)
+    for key in sorted(a):
+        family = families[key]
+        if not isinstance(family, str) or not family or not all(
+            type(value) is int or (type(value) is float and math.isfinite(value))
+            for value in (a[key], b[key])
+        ):
+            raise ValueError("Invalid family or score in bootstrap input")
+        grouped[family].append(a[key] - b[key])
+
+    strata = [grouped[family] for family in sorted(grouped)]
+    rng = random.Random(seed)
+    n = len(a)
+    draws = sorted(
+        math.fsum(deltas[rng.randrange(len(deltas))] for deltas in strata for _ in deltas) / n
+        for _ in range(iters)
+    )
+    estimate = math.fsum(delta for deltas in strata for delta in deltas) / n
+    return estimate, draws[math.ceil(0.025 * iters) - 1], draws[math.ceil(0.975 * iters) - 1]
 
 
 def summarize(rows: list[dict], k_list=(1, 4)) -> dict:
@@ -61,11 +83,48 @@ def summarize(rows: list[dict], k_list=(1, 4)) -> dict:
     Không làm tròn. Ví dụ bốn mẫu thường, hai correct, một greedy đúng
     có pass_at_1=0.5, pass_at_4=1.0 và greedy_accuracy=1.0.
     """
-    # Pseudo-code
-    # 1. Kiểm tra schema và miền -> ValueError. rows rỗng -> {}.
-    # 2. Gom rows theo checkpoint. Với mỗi checkpoint (và với mỗi family trong by_family):
-    #        pass_at_k: với mỗi id, n = số mẫu thường (greedy=False), c = số đúng;
-    #                   trung bình pass_at_k(n, c, k) trên các id
-    #        greedy_accuracy: trung bình correct trên các dòng greedy
-    #        format_rate, truncation_rate, mean_length: trung bình trên mọi dòng
-    raise NotImplementedError("TODO CP4: summarize")
+    if not isinstance(rows, list) or not isinstance(k_list, Sequence) or isinstance(k_list, (str, bytes, bytearray)):
+        raise ValueError("Expected rows and a sequence of k values")
+    if any(type(k) is not int or k < 1 for k in k_list) or len(set(k_list)) != len(k_list):
+        raise ValueError("k values must be distinct positive integers")
+
+    checkpoints = defaultdict(lambda: defaultdict(list))
+    for row in rows:
+        if (not isinstance(row, dict)
+                or any(not isinstance(row.get(field), str) or not row[field]
+                       for field in ("checkpoint", "family", "id"))
+                or any(type(row.get(field)) is not bool for field in ("greedy", "formatted", "truncated"))
+                or any(type(row.get(field)) is not int or row[field] < 0
+                       for field in ("sample_idx", "correct", "length"))
+                or row["correct"] > 1):
+            raise ValueError("Invalid scored completion row")
+        checkpoints[row["checkpoint"]][row["id"]].append(row)
+
+    summaries = {}
+    for checkpoint, by_id in sorted(checkpoints.items()):
+        families = defaultdict(list)
+        for group in by_id.values():
+            n = sum(not row["greedy"] for row in group)
+            if (len({row["family"] for row in group}) != 1
+                    or len({row["sample_idx"] for row in group}) != len(group)
+                    or len(group) - n != 1 or not n or any(k > n for k in k_list)):
+                raise ValueError("Invalid sample coverage within a checkpoint and ID")
+            families[group[0]["family"]].append(group)
+        summaries[checkpoint] = _group_metrics(by_id.values(), k_list)
+        summaries[checkpoint]["by_family"] = {
+            family: _group_metrics(groups, k_list) for family, groups in sorted(families.items())
+        }
+    return summaries
+
+
+def _group_metrics(groups, k_list):
+    sampled = [[row["correct"] for row in group if not row["greedy"]] for group in groups]
+    rows = [row for group in groups for row in group]
+    return {
+        **{f"pass_at_{k}": mean(pass_at_k(len(scores), sum(scores), k) for scores in sampled)
+           for k in k_list},
+        "greedy_accuracy": mean(row["correct"] for row in rows if row["greedy"]),
+        "format_rate": mean(int(row["formatted"]) for row in rows),
+        "truncation_rate": mean(int(row["truncated"]) for row in rows),
+        "mean_length": mean(row["length"] for row in rows),
+    }
